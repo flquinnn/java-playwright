@@ -1,0 +1,171 @@
+package tests;
+
+import org.example.base.BaseTest;
+import org.example.pages.EcommerceInsightPage;
+import org.example.pages.LoginPage;
+import org.example.utils.Database;
+import org.testng.Assert;
+import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.Test;
+
+import java.util.List;
+import java.util.Map;
+
+public class CheckDBTest extends BaseTest {
+    private LoginPage loginPage;
+    private static final String Email    = "haiquynh7012@gmail.com";
+    private static final String Password = "haiquynh7012";
+    private static final String Metabase_Url = "http://localhost:3000/";
+
+    private String pre_condition1;
+    private String pre_condition2;
+    private String pre_condition3;
+    private String pre_condition4;
+
+    @BeforeMethod
+    public void preparePreCondition(){
+        Database database = new Database();
+
+        List<Map<String,Object>> valueOfCondition1 = database.executeSqlScript("""
+                SELECT COUNT(o.ID) AS Total_Orders
+                FROM ORDERS o
+                JOIN PRODUCTS p ON o.PRODUCT_ID = p.ID
+                WHERE p.CATEGORY = 'Widget'
+                AND o.CREATED_AT >= '2025-01-01'
+                AND o.CREATED_AT <= '2027-01-01';
+                """);
+        pre_condition1 = valueOfCondition1.getFirst().get("TOTAL_ORDERS").toString();
+
+        List<Map<String,Object>> valueOfCondition2 = database.executeSqlScript("""
+                SELECT COUNT(o.ID) AS Total_Orders_Q2_2026
+                FROM ORDERS o
+                JOIN PRODUCTS p ON o.PRODUCT_ID = p.ID
+                WHERE p.CATEGORY = 'Widget'
+                  AND o.CREATED_AT >= '2026-04-01'
+                  AND o.CREATED_AT < '2026-07-01';
+                """);
+        pre_condition2 = valueOfCondition2.getFirst().get("TOTAL_ORDERS_Q2_2026").toString();
+
+        List<Map<String,Object>> valueOfCondition3 = database.executeSqlScript("""
+                SELECT SUM(o.TOTAL) AS Total_Revenue_Q2_2026
+                FROM ORDERS o
+                JOIN PRODUCTS p ON o.PRODUCT_ID = p.ID
+                WHERE p.CATEGORY = 'Widget'
+                  AND o.CREATED_AT >= '2026-04-01'
+                  AND o.CREATED_AT < '2026-07-01';
+                """);
+        pre_condition3 = valueOfCondition3.getFirst().get("TOTAL_REVENUE_Q2_2026").toString();
+
+        List<Map<String,Object>> valueOfCondition4 = database.executeSqlScript("""
+                SELECT SUM(o.QUANTITY ) AS Total_Quantity_Sold_Q2_2026
+                FROM ORDERS o
+                JOIN PRODUCTS p ON o.PRODUCT_ID = p.ID
+                WHERE p.CATEGORY = 'Widget'
+                  AND o.CREATED_AT >= '2026-04-01'
+                  AND o.CREATED_AT < '2026-07-01';
+                """);
+        pre_condition4 = valueOfCondition4.getFirst().get("TOTAL_QUANTITY_SOLD_Q2_2026").toString();
+    }
+    @Test
+    public void TC01_ecommerceInsightVerification(){
+        loginPage = new LoginPage(page);
+        EcommerceInsightPage dashboardPage = new EcommerceInsightPage(page);
+
+        //Negative to Metabase
+        page.navigate(Metabase_Url);
+        captureScreenshot();
+
+        //Login
+        loginPage.login(Email,Password);
+        waitForPage();
+        Assert.assertTrue(loginPage.isOnHomePage());
+        captureScreenshot();
+
+        //Click Examples
+        dashboardPage.clickExample();
+        waitForPage();
+        captureScreenshot();
+
+        //Click E-commerce Insights
+        dashboardPage.clickEcommerceInsights();
+        waitForPage();
+        captureScreenshot();
+
+        //Scroll down to Deeper Dive section
+        dashboardPage.scrollToDeepDive();
+        captureScreenshot();
+
+        //Hover to the Widget part
+        dashboardPage.hoverOnWidgetTotalOrders();
+        waitForPage();
+        captureScreenshot();
+
+        //Verify tooltip matches pre-condition1
+        String tooltipText = dashboardPage.getTooltipText();
+        System.out.println(tooltipText);
+        int actualTotalOrders = Integer.parseInt(tooltipText.replace(",",""));
+        int expectedTotalOrders = Integer.parseInt(pre_condition1);
+        Assert.assertEquals(actualTotalOrders,expectedTotalOrders);
+        captureScreenshot();
+
+        dashboardPage.scrollReturn();
+
+        //Filter Widget
+        dashboardPage.filterByCategory();
+        waitForPage();
+        captureScreenshot();
+
+        //Verify Revenue Per Quarter
+        String revenuePerQuarter = dashboardPage.getRevenuePerQuarter();
+        int actualRevenue   = Integer.parseInt(revenuePerQuarter.replace(",",""));
+        int expectedRevenue = (int) Double.parseDouble(pre_condition3);
+        Assert.assertEquals(actualRevenue,expectedRevenue);
+        captureScreenshot();
+
+        //Verify Revenue Goal
+        String revenueGoal = dashboardPage.getRevenueGoal();
+        int actualRevenueGoal   = Integer.parseInt(revenueGoal.replace(",",""));
+        int expectedRevenueGoal = (int) Double.parseDouble(pre_condition3);
+        Assert.assertEquals(actualRevenueGoal,expectedRevenueGoal);
+        captureScreenshot();
+
+        //Verify Total Order
+        String totalOrdersQuarter = dashboardPage.getTotalOrders();
+        int actualTotalOrder = Integer.parseInt(totalOrdersQuarter);
+        int expectedTotalOrder = Integer.parseInt(pre_condition2);
+        Assert.assertEquals(actualTotalOrder,expectedTotalOrder);
+        captureScreenshot();
+
+        dashboardPage.scrollToDeepDive();
+
+        // Hover Q2 2026 in Revenue and orders over time
+        dashboardPage.hoverQ2_2026();
+        waitForPage();
+        captureScreenshot();
+
+        //Verify Revenue value in Q2 tooltip
+        String tooltipTextQ2 = dashboardPage.getTooltipTextQ2("Revenue");
+        int uiValue = (int) Double.parseDouble(tooltipTextQ2.replace(",",""));
+        int dbValue = (int) Double.parseDouble(pre_condition3);
+        Assert.assertEquals(uiValue,dbValue);
+
+        //Verify Orders value in Q2 tooltip
+        String tooltipTextQ2Order = dashboardPage.getTooltipTextQ2("Orders");
+        int uiValueOrder = Integer.parseInt(tooltipTextQ2Order.replace(",",""));
+        int dbValueOder = Integer.parseInt(pre_condition4);
+        Assert.assertEquals(uiValueOrder,dbValueOder);
+        captureScreenshot();
+
+        //Verify Orders by product category
+        String widgetTotalOrder = dashboardPage.getWidgetTotalOrder();
+        int uiValueTotalOrder = Integer.parseInt(widgetTotalOrder.replace(",",""));
+        int dbValueTotalOrder = Integer.parseInt(pre_condition1);
+        Assert.assertEquals(uiValueTotalOrder,dbValueTotalOrder);
+        captureScreenshot();
+
+        //Logout
+        loginPage.logout();
+        waitForPage();
+        captureScreenshot();
+    }
+}
